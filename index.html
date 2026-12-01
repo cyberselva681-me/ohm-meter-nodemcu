@@ -57,6 +57,16 @@ small{color:var(--mute)}
 </section>
 
 <section>
+<h2>Knob resistance: predict and compare</h2>
+<div class="calc">
+<div><label>Set by knob</label><b id="rs" style="font-size:1.3rem">--</b></div>
+<div><label>Predicted current (V / R)</label><b id="pc" style="font-size:1.3rem">--</b></div>
+<div><label>Measured current</label><b id="mc" style="font-size:1.3rem">--</b></div>
+</div>
+<p><small id="rm">Measured resistance: --</small></p>
+</section>
+
+<section>
 <h2>Ohm's law calculator</h2>
 <div class="calc">
 <div><label for="cv">Voltage (V)</label><input id="cv" type="number" step="any" inputmode="decimal"></div>
@@ -88,7 +98,7 @@ $('reset').onclick=()=>{energy=0;$('e').textContent='0.00 mWh'};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{metric=b.dataset.m;
  document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
 function status(t,c){const s=$('status');s.textContent=t;s.className=c||''}
-function fake(){const t=Date.now()/1000,v=5+.08*Math.sin(t/3),i=220+60*Math.sin(t/5);return{sensor:true,voltage:v,current:i,power:v*i}}
+function fake(){const t=Date.now()/1000,v=5+.08*Math.sin(t/3),i=220+60*Math.sin(t/5);return{sensor:true,voltage:v,current:i,power:v*i,rset:22}}
 async function poll(){
  let d;
  try{
@@ -104,6 +114,9 @@ async function poll(){
  $('v').firstChild.textContent=d.voltage.toFixed(2);
  $('i').firstChild.textContent=d.current.toFixed(1);
  $('p').firstChild.textContent=d.power.toFixed(1);
+ if(d.rset){$('rs').textContent=d.rset.toFixed(0)+' \u03a9';$('pc').textContent=(d.voltage/d.rset*1000).toFixed(1)+' mA'}
+ $('mc').textContent=d.current.toFixed(1)+' mA';
+ $('rm').textContent='Measured resistance: '+(d.current>0.5?(d.voltage/(d.current/1000)).toFixed(1)+' \u03a9':'no load');
  $('e').textContent=energy.toFixed(2)+' mWh';
  for(const k in H){H[k].push(d[k]);if(H[k].length>N)H[k].shift()}
  draw();

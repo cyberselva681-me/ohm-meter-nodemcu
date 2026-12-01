@@ -57,11 +57,11 @@ small{color:var(--mute)}
 </section>
 
 <section>
-<h2>Knob resistance: predict and compare</h2>
+<h2>Knob resistance: V = I × R</h2>
 <div class="calc">
 <div><label>Set by knob</label><b id="rs" style="font-size:1.3rem">--</b></div>
-<div><label>Predicted current (V / R)</label><b id="pc" style="font-size:1.3rem">--</b></div>
-<div><label>Measured current</label><b id="mc" style="font-size:1.3rem">--</b></div>
+<div><label>Calculated voltage (I × R)</label><b id="pc" style="font-size:1.3rem">--</b></div>
+<div><label>Measured voltage</label><b id="mc" style="font-size:1.3rem">--</b></div>
 </div>
 <p><small id="rm">Measured resistance: --</small></p>
 </section>
@@ -114,8 +114,8 @@ async function poll(){
  $('v').firstChild.textContent=d.voltage.toFixed(2);
  $('i').firstChild.textContent=d.current.toFixed(1);
  $('p').firstChild.textContent=d.power.toFixed(1);
- if(d.rset){$('rs').textContent=d.rset.toFixed(0)+' \u03a9';$('pc').textContent=(d.voltage/d.rset*1000).toFixed(1)+' mA'}
- $('mc').textContent=d.current.toFixed(1)+' mA';
+ if(d.rset){$('rs').textContent=d.rset.toFixed(0)+' \u03a9';$('pc').textContent=(d.current/1000*d.rset).toFixed(2)+' V'}
+ $('mc').textContent=d.voltage.toFixed(2)+' V';
  $('rm').textContent='Measured resistance: '+(d.current>0.5?(d.voltage/(d.current/1000)).toFixed(1)+' \u03a9':'no load');
  $('e').textContent=energy.toFixed(2)+' mWh';
  for(const k in H){H[k].push(d[k]);if(H[k].length>N)H[k].shift()}

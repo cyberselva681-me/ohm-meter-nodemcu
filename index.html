@@ -79,7 +79,7 @@ const N=60,H={voltage:[],current:[],power:[]},COL={voltage:'#0e7c86',current:'#c
 let base='',demo=/[?&]demo/.test(location.search),metric='voltage',energy=0,t0=Date.now(),fails=0;
 if(location.protocol==='file:'){$('setup').hidden=false;base=null}
 // Paste your Firebase URL here, e.g. https://YOUR-PROJECT-default-rtdb.firebaseio.com/monitor/latest.json
-const CLOUD='';
+const CLOUD='https://your-project-default-rtdb.firebaseio.com/monitor/latest.json';
 const local=/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 const useCloud=CLOUD&&!local&&location.protocol!=='file:';
 $('go').onclick=()=>{base='http://'+$('ip').value.trim();demo=false;fails=0};

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Power Monitor</title>
+<style>
+:root{--bg:#e9eef0;--ink:#14262b;--mute:#5d7177;--line:#c4d0d4;--v:#0e7c86;--i:#c27c00;--p:#b5384d;--panel:#f7fafb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:1.25rem;margin:0}
+h2{font-size:1rem;margin:0 0 10px}
+#status{padding:4px 12px;border-radius:99px;font-size:.85rem;border:1px solid var(--line);background:var(--panel)}
+#status.ok{border-color:var(--v);color:var(--v)}#status.bad{border-color:var(--p);color:var(--p)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;margin-top:16px;padding:16px}
+.read{display:grid;grid-template-columns:repeat(3,1fr);padding:0}
+.read div{padding:16px;border-right:1px solid var(--line)}.read div:last-child{border:0}
+.read b{display:block;font-size:clamp(1.6rem,6vw,2.6rem);line-height:1.1;font-variant-numeric:tabular-nums}
+.read span{color:var(--mute);font-size:.9rem}
+#v b{color:var(--v)}#i b{color:var(--i)}#p b{color:var(--p)}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+button,input{font:inherit}
+button{border:1px solid var(--line);background:#fff;border-radius:4px;padding:6px 12px;cursor:pointer;color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+canvas{width:100%;height:220px;display:block}
+.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.calc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+label{display:block;font-size:.85rem;color:var(--mute)}
+input{width:100%;padding:8px;border:1px solid var(--line);border-radius:4px}
+small{color:var(--mute)}
+@media(max-width:480px){.read div{padding:12px 8px}}
+</style></head><body><main>
+<header><h1>Power Monitor</h1><span id="status">Connecting…</span></header>
+
+<section class="read" aria-live="polite">
+<div id="v"><b>--</b><span>Voltage (V)</span></div>
+<div id="i"><b>--</b><span>Current (mA)</span></div>
+<div id="p"><b>--</b><span>Power (mW)</span></div>
+</section>
+
+<section>
+<div class="tabs" role="group" aria-label="Chart metric">
+<button data-m="voltage" aria-pressed="true">Voltage</button>
+<button data-m="current" aria-pressed="false">Current</button>
+<button data-m="power" aria-pressed="false">Power</button>
+</div>
+<canvas id="c" role="img" aria-label="Live chart of the last 60 seconds"></canvas>
+<small>Last 60 seconds, one reading per second.</small>
+</section>
+
+<section>
+<h2>Energy used</h2>
+<div class="row"><b id="e" style="font-size:1.6rem">0.00 mWh</b>
+<button id="reset">Reset energy</button></div>
+<small>Adds up power over time while this page is open.</small>
+</section>
+
+<section>
+<h2>Ohm's law calculator</h2>
+<div class="calc">
+<div><label for="cv">Voltage (V)</label><input id="cv" type="number" step="any" inputmode="decimal"></div>
+<div><label for="ci">Current (A)</label><input id="ci" type="number" step="any" inputmode="decimal"></div>
+<div><label for="cr">Resistance (Ω)</label><input id="cr" type="number" step="any" inputmode="decimal"></div>
+</div>
+<p id="co"><small>Fill any two values to get the third.</small></p>
+</section>
+
+<section id="setup" hidden>
+<h2>Connect to your NodeMCU</h2>
+<div class="row"><input id="ip" placeholder="192.168.1.xxx" style="max-width:220px">
+<button id="go">Connect</button><button id="demo">Use demo data</button></div>
+<small>Opened as a file, so enter the IP shown in the Serial Monitor.</small>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const N=60,H={voltage:[],current:[],power:[]},COL={voltage:'#0e7c86',current:'#c27c00',power:'#b5384d'};
+let base='',demo=/[?&]demo/.test(location.search),metric='voltage',energy=0,t0=Date.now(),fails=0;
+if(location.protocol==='file:'){$('setup').hidden=false;base=null}
+// Paste your Firebase URL here, e.g. https://YOUR-PROJECT-default-rtdb.firebaseio.com/monitor/latest.json
+const CLOUD='';
+const local=/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+const useCloud=CLOUD&&!local&&location.protocol!=='file:';
+$('go').onclick=()=>{base='http://'+$('ip').value.trim();demo=false;fails=0};
+$('demo').onclick=()=>{demo=true;base=''};
+$('reset').onclick=()=>{energy=0;$('e').textContent='0.00 mWh'};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{metric=b.dataset.m;
+ document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+function status(t,c){const s=$('status');s.textContent=t;s.className=c||''}
+function fake(){const t=Date.now()/1000,v=5+.08*Math.sin(t/3),i=220+60*Math.sin(t/5);return{sensor:true,voltage:v,current:i,power:v*i}}
+async function poll(){
+ let d;
+ try{
+  if(demo)d=fake();
+  else if(useCloud){const r=await fetch(CLOUD,{cache:'no-store'});d=await r.json();fails=0;
+   if(!d||!d.ts||Date.now()-d.ts>15000){status('NodeMCU offline','bad');return}}
+  else if(base===null){status('Waiting for address');return}
+  else{const r=await fetch(base+'/api',{cache:'no-store'});d=await r.json();fails=0}
+ }catch(e){fails++;status('NodeMCU unreachable','bad');return}
+ status(demo?'Demo data':d.sensor?'Sensor connected':'Sensor not found',d.sensor?'ok':'bad');
+ const dt=(Date.now()-t0)/3600000;t0=Date.now();
+ if(d.sensor){energy+=d.power*dt}
+ $('v').firstChild.textContent=d.voltage.toFixed(2);
+ $('i').firstChild.textContent=d.current.toFixed(1);
+ $('p').firstChild.textContent=d.power.toFixed(1);
+ $('e').textContent=energy.toFixed(2)+' mWh';
+ for(const k in H){H[k].push(d[k]);if(H[k].length>N)H[k].shift()}
+ draw();
+}
+function draw(){
+ const c=$('c'),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+ c.width=w*r;c.height=h*r;const x=c.getContext('2d');x.scale(r,r);x.clearRect(0,0,w,h);
+ const a=H[metric];if(a.length<2)return;
+ let lo=Math.min(...a),hi=Math.max(...a);if(hi-lo<1e-6){lo-=1;hi+=1}
+ const pad=(hi-lo)*.15;lo-=pad;hi+=pad;
+ const L=44,B=18,px=i=>L+i*(w-L-6)/(N-1),py=v=>h-B-(v-lo)/(hi-lo)*(h-B-8);
+ x.strokeStyle='#c4d0d4';x.fillStyle='#5d7177';x.font='12px system-ui';x.lineWidth=1;
+ for(let g=0;g<=3;g++){const v=lo+(hi-lo)*g/3,y=py(v);x.beginPath();x.moveTo(L,y);x.lineTo(w,y);x.stroke();x.fillText(v.toFixed(metric==='voltage'?2:0),2,y+4)}
+ x.beginPath();a.forEach((v,i)=>i?x.lineTo(px(i),py(v)):x.moveTo(px(i),py(v)));
+ x.strokeStyle=COL[metric];x.lineWidth=2;x.stroke();
+}
+function calc(){
+ const f=['cv','ci','cr'].map(k=>$(k).value===''?null:parseFloat($(k).value));
+ const n=f.filter(v=>v!==null&&!isNaN(v)).length;let[v,i,r]=f,o='';
+ if(n===2){
+  if(v===null)v=i*r;else if(i===null)i=r?v/r:NaN;else r=i?v/i:NaN;
+  o=`V = ${+v.toFixed(4)} V, I = ${+i.toFixed(4)} A, R = ${+r.toFixed(4)} Ω, P = ${+(v*i).toFixed(4)} W`;
+ }
+ $('co').innerHTML=o?'<b>'+o+'</b>':'<small>Fill any two values to get the third.</small>';
+}
+['cv','ci','cr'].forEach(k=>$(k).oninput=calc);
+addEventListener('resize',draw);
+poll();setInterval(poll,1000);
+</script></body></html>
